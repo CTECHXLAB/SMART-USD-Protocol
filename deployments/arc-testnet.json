@@ -1,0 +1,27 @@
+{
+  "status": "pending_operator_deployment",
+  "note": "SmartUSD V2 protocol contracts are compiled and tested locally, pending explicit operator approval and a funded Arc Testnet wallet (https://faucet.circle.com) to broadcast live deployment transactions. Settlement USDC is verified live on Arc Testnet.",
+  "network": "Arc Testnet",
+  "chainId": 5042002,
+  "chainIdHex": "0x4cef52",
+  "rpcUrl": "https://rpc.testnet.arc.io",
+  "explorerUrl": "https://explorer.testnet.arc.io",
+  "faucetUrl": "https://faucet.circle.com",
+  "compilerVersion": "0.8.38+commit.1835d247.Emscripten.clang",
+  "settlementAsset": {
+    "name": "USD Coin",
+    "symbol": "USDC",
+    "address": "0x3600000000000000000000000000000000000000",
+    "decimals": 6,
+    "verifiedOnChain": true
+  },
+  "contracts": {
+    "GovernanceTimelock": null,
+    "OracleAdapter": null,
+    "SGov": null,
+    "Treasury": null,
+    "SmartUSD": null,
+    "AIController": null
+  },
+  "transactions": {}
+}

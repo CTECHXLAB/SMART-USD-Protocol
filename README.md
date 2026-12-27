@@ -1,73 +1,64 @@
-# SMART-USD Protocol
+# SMART USD (`$SUSD` + `SGOV`) — V2 Protocol Suite for Circle Arc Testnet
 
-> **WEB3 AI DeFi Stable Coin Protocol**
-
-SMART-USD is a Web3 and decentralized-finance project focused on a stablecoin protocol. The project web application is available at [smart-usd.ai.studio](https://smart-usd.ai.studio/). The application is currently deployed for testing on **Arc Testnet**.
-
-> **Status:** Testnet / under active testing. This documentation describes the project at a high level based on the information currently available in this repository. Contract addresses, protocol mechanics, supported assets, and operational procedures should be added here only after they are confirmed by the project team.
-
-## Project links
-
-- **Web application:** [https://smart-usd.ai.studio/](https://smart-usd.ai.studio/)
-- **Source repository:** [CTECHXLAB/SMART-USD-Protocol](https://github.com/CTECHXLAB/SMART-USD-Protocol)
-- **Network:** Arc Testnet (testing deployment)
+> **Current Release Status:** SMART USD V2 is hardened for **Circle Arc Testnet (`Chain ID: 5042002`)** evaluation and operator-approved testnet deployment (`deployments/arc-testnet.json` remains `pending_operator_deployment` until broadcast). Mainnet readiness requires passing all Release Gates in `docs/V2_ARCHITECTURE_AND_RUNBOOK.md`, including external smart contract audit sign-off and live Circle USDC testnet validation.
 
 ## Overview
 
-SMART-USD is being developed as a Web3 DeFi stablecoin protocol. Its web application provides the user-facing entry point to the project. The current deployment is intended for testing on Arc Testnet, where the team can validate application and protocol behavior before any production release.
+SMART USD V2 pairs a dual-token ERC-20 stablecoin & governance vault (`SmartUSD` + `SGov`) with **Circle USDC** reserve settlement in `Treasury.sol`, an authenticated `OracleAdapter.sol`, timelocked `GovernanceTimelock` administration, and an execution-boundary-enforced `AIController.sol` multi-agent policy gate.
 
-This repository is the project’s source of truth for implementation and documentation. As development progresses, this README should be updated with verified technical details, deployment references, and usage instructions.
+### Verified Circle Arc Testnet Configuration
 
-## Current status and scope
-
-- The project web application is deployed and undergoing testing on Arc Testnet.
-- The deployment is a test environment, not a production service.
-- This README does not yet specify protocol design, tokenomics, collateralization, oracle dependencies, smart-contract addresses, or administrative controls. Consult the project team and verified deployment materials before relying on any such details.
-- No security audit or production-readiness claim is made by this documentation.
-
-## Using the test deployment
-
-1. Open the [SMART-USD web application](https://smart-usd.ai.studio/).
-2. Follow the application’s current onboarding and wallet instructions, if provided.
-3. If prompted to connect a wallet, confirm it is configured for **Arc Testnet** before interacting.
-4. Use only test assets intended for the test network. Do not send real funds or production assets to test deployments.
-5. Report unexpected behavior through the project’s designated support or issue-reporting channel.
-
-The application interface and available test flows may change during development. Verify network selection and transaction details in your wallet before signing.
-
-## Network and deployment information
-
-| Item | Information |
+| Setting | Verified Value |
 | --- | --- |
-| Environment | Testnet |
-| Network | Arc Testnet |
-| Web application | [smart-usd.ai.studio](https://smart-usd.ai.studio/) |
-| Contract addresses | Not yet documented in this repository |
-| Deployment transaction links | Not yet documented in this repository |
+| Network Name | `Arc Testnet` |
+| Chain ID | `5042002` (`0x4cef52`) |
+| RPC URL | `https://rpc.testnet.arc.io` |
+| Block Explorer | `https://explorer.testnet.arc.io` |
+| Circle USDC Contract | `0x3600000000000000000000000000000000000000` |
+| Circle USDC Decimals | `6` |
+| Arc Native Gas Accounting | `18` decimals in JSON-RPC (`eth_getBalance` / `eth_gasPrice`) |
+| Faucet | `https://faucet.circle.com` |
 
-Before adding deployment details, verify addresses and transaction links against the project’s official deployment records. Never rely on addresses copied from unofficial sources.
+## V2 Contract & Security Architecture
 
-## Security and risk notice
+- **`contracts/`** — Hardened Solidity `^0.8.24` (`solc 0.8.38`) suite built on `@openzeppelin/contracts` v5:
+  - `SmartUSD.sol`: Collateral-enforced `$SUSD` ERC-20 verifying actual Treasury USDC balance deltas (rejecting fee-on-transfer assets), enforcing `reservesUsdc * 1e12 * 10_000 >= postSupply * collateralRatioBps` across **both** `mintWithUSDC(usdcAmount, minSusdOut, deadline)` and `mint()`, enforcing slippage & deadline guards on `redeemToUSDC()`, reading `OracleAdapter` directly in `stabilizeFromOracle()`, and isolating `SGov` reward emissions inside non-blocking `try/catch`.
+  - `OracleAdapter.sol`: Authenticated EIP-191 ECDSA signed-report (`ORACLE_SIGNER_ROLE`) and optional Chainlink `AggregatorV3Interface` adapter with decimals normalization to `1e6`, monotonic replay `nonce`, max staleness (`<= 900s`), jump-deviation circuit breaker (`500 bps`), and fail-closed defaults until attested.
+  - `Treasury.sol`: Separates user redemption liquidity (`releaseCollateral`) from operator discretionary surplus withdrawals (`withdrawUSDC`), protects `requiredReserveFloorUsdc()`, enforces 24h rolling withdrawal limits and allowlists, and implements non-concealing `reconcile()` deficit freeze + timelocked `resolveDeficit()`.
+  - `SGov.sol`: Reserve-funded staking vault (`rewardReserve`) with `solvencyCheck()` (`balanceOf(this) >= totalStaked + rewardReserve`) and exact reward accrual prior to forfeiture in `emergencyUnstake()`.
+  - `AIController.sol`: Reads exclusively from `OracleAdapter` (never caller-supplied prices), enforces expiry, replay protection, and per-tx/daily spending caps at the **execution boundary**, blocks autonomous `proposeAndExecute` on high-risk actions (`TREASURY_ALLOCATION`, `EMERGENCY_PAUSE`, or `>25,000 USDC` notional), and executes real `TREASURY_ALLOCATION` via `Treasury.withdrawUSDC`.
+  - `GovernanceTimelock.sol`: OpenZeppelin `TimelockController` holding `DEFAULT_ADMIN_ROLE` across all 5 protocol contracts after deployment, with temporary deployer admin revoked.
+- **`docs/`** — `V2_AUDIT_FINDINGS.md` (`F-01`–`F-08` audit remediation register) and `V2_ARCHITECTURE_AND_RUNBOOK.md` (mathematical invariants, role matrix, and testnet-to-mainnet release gates).
+- **`tests/`** — Contract integration, adversarial, fuzz/invariant-style, and deployment scenarios.
+- **`scripts/`** — Solidity compilation and deterministic Arc Testnet deployment scripts.
 
-SMART-USD is under development and testing. Smart contracts, interfaces, and test deployments may contain defects, change without notice, or be unavailable. Testnet activity does not establish that the protocol is secure, audited, economically sound, or suitable for production use. Do not use real funds or share private keys, seed phrases, or wallet recovery information. Review every wallet prompt and transaction before approving it.
+## Quickstart & Reproducible Commands
 
-## Development and contribution
+```bash
+# 1. Install dependencies
+npm install
 
-Implementation and contribution instructions are not yet documented in this repository. Before contributing, review the project’s current source tree and coordinate with the maintainers for the intended development workflow. Do not commit credentials, private keys, seed phrases, or other secrets.
+# 2. Optionally configure Arc deployment variables
+export ARC_TESTNET_RPC_URL="https://rpc.testnet.arc.io"
+export ARC_DEPLOYER_PRIVATE_KEY="0x_YOUR_TESTNET_KEY"
 
-## Documentation roadmap
+# 3. Compile Solidity contracts -> artifacts/contracts.json
+npm run contracts:compile
 
-To make this documentation implementation-ready, the maintainers should add and verify:
+# 4. Run full automated test suite (V2 Adversarial + Fuzz/Invariant EVM + API/Agents + Gas/USDC)
+npm test
 
-- Protocol architecture and the intended stablecoin model
-- Supported collateral/assets, risk parameters, and oracle design (if applicable)
-- Smart-contract addresses, source verification links, and deployment transactions for Arc Testnet
-- Wallet and network setup steps, including official Arc Testnet faucet guidance
-- Confirmed end-to-end test flows and known limitations
-- Local development prerequisites, installation, configuration, and test commands
-- Security review and audit information, when available
-- Support, bug-reporting, and responsible vulnerability-disclosure channels
+# 5. Verify deterministic 6-contract V2 deployment & GovernanceTimelock transfer locally
+npm run deploy:dry-run
 
-## License
+```
 
-No license is currently specified in the repository. Unless a license is added, users should not assume that the source code may be reused, modified, or redistributed.
+## Deploying to Circle Arc Testnet
+
+Contract deployment to live Arc Testnet requires explicit operator confirmation (`--broadcast`) and an Arc Testnet wallet funded via `https://faucet.circle.com`:
+
+```bash
+ARC_DEPLOYER_PRIVATE_KEY="0x_YOUR_TESTNET_KEY" npm run deploy:arc
+```
+
+Running `npm run deploy:arc` enforces `chainId == 5042002`, verifies Circle USDC bytecode at `0x3600000000000000000000000000000000000000`, deploys all 6 V2 contracts, transfers `DEFAULT_ADMIN_ROLE` to `GovernanceTimelock`, revokes temporary deployer admin privileges, verifies role ownership on-chain, and writes the verified addresses and transaction hashes to `deployments/arc-testnet.json`.
